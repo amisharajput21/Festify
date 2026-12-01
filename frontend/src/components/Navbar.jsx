@@ -7,7 +7,8 @@ import {
   X,
   Sparkles,
   MapPin,
-  LogOut
+  LogOut,
+  LayoutDashboard
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext.jsx';
@@ -40,18 +41,26 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
     closeMenus();
   };
 
+  // Role-based Dashboard link
+  const dashboardLink =
+    user?.role === 'ROLE_ADMIN'
+      ? { label: 'Admin Dashboard', path: '/admin' }
+      : user?.role === 'ROLE_ORGANIZER'
+      ? { label: 'Organizer Dashboard', path: '/organizer' }
+      : null;
+
   return (
     <header className="sticky top-0 z-40 w-full border-b border-white/10 bg-[#07080d]/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
 
         {/* Brand */}
-        <div className="flex items-center gap-4 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
           <Link
             to="/"
             onClick={closeMenus}
             className="group flex items-center gap-2 text-xl font-extrabold tracking-tight text-white whitespace-nowrap"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-tr from-purple-600 to-pink-500 shadow-md shadow-purple-600/30 group-hover:opacity-95 transition-opacity">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-tr from-purple-600 to-pink-500 shadow-md shadow-purple-600/30">
               <Sparkles className="h-4 w-4 text-white" />
             </span>
 
@@ -94,9 +103,10 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
         </div>
 
         {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-8 text-sm font-medium">
+        <nav className="hidden md:flex items-center gap-4 text-sm font-medium">
           <Link
             to="/"
+            onClick={closeMenus}
             className={`whitespace-nowrap transition-colors hover:text-white ${
               isActive('/') ? 'text-purple-400 font-semibold' : 'text-slate-300'
             }`}
@@ -106,6 +116,7 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
 
           <Link
             to="/explore"
+            onClick={closeMenus}
             className={`whitespace-nowrap transition-colors hover:text-white ${
               isActive('/explore') ? 'text-purple-400 font-semibold' : 'text-slate-300'
             }`}
@@ -115,6 +126,7 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
 
           <Link
             to="/my-tickets"
+            onClick={closeMenus}
             className={`flex items-center gap-2 whitespace-nowrap transition-colors hover:text-white ${
               isActive('/my-tickets') ? 'text-purple-400 font-semibold' : 'text-slate-300'
             }`}
@@ -129,10 +141,11 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
             )}
           </Link>
 
-          {/* Apply as Organizer */}
+          {/* Become an Organizer */}
           {isAuthenticated && user?.role === 'ROLE_USER' && (
             <Link
               to="/apply-organizer"
+              onClick={closeMenus}
               className={`whitespace-nowrap transition-colors hover:text-white ${
                 isActive('/apply-organizer')
                   ? 'text-purple-400 font-semibold'
@@ -145,7 +158,24 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
         </nav>
 
         {/* User Actions */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+
+          {/* Permanent Desktop Dashboard Button */}
+          {isAuthenticated && dashboardLink && (
+            <Link
+              to={dashboardLink.path}
+              onClick={closeMenus}
+              className={`hidden md:flex items-center gap-2 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-semibold border transition-all duration-300 ease-out ${
+  isActive(dashboardLink.path)
+    ? 'bg-gradient-to-r from-purple-600 via-fuchsia-600 to-purple-700 text-white border-purple-400/40 shadow-lg shadow-purple-600/30'
+    : 'bg-gradient-to-r from-purple-600/20 to-fuchsia-600/10 text-purple-200 border-purple-500/30 hover:from-purple-600 hover:via-fuchsia-600 hover:to-purple-700 hover:text-white hover:border-purple-400/60 hover:shadow-lg hover:shadow-purple-500/30 hover:-translate-y-0.5'
+}`}
+            >
+              <LayoutDashboard className="h-4 w-4" />
+              {dashboardLink.label}
+            </Link>
+          )}
+
           {isAuthenticated && user ? (
             <div className="relative hidden md:block">
               <button
@@ -154,9 +184,8 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
                 className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1.5 pl-1.5 pr-3 text-sm text-white hover:bg-white/10"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-tr from-purple-600 to-pink-500 font-bold text-white">
-                  {user.name?.charAt(0)?.toUpperCase() || 'U'}
+                  {user.name?.charAt(0).toUpperCase() || 'U'}
                 </div>
-
                 <span>{user.name}</span>
               </button>
 
@@ -178,6 +207,18 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
                     <Ticket className="h-4 w-4" />
                     <span>My Booked Tickets</span>
                   </Link>
+
+                  {/* Dashboard Shortcut in Dropdown */}
+                  {dashboardLink && (
+                    <Link
+                      to={dashboardLink.path}
+                      onClick={closeMenus}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-purple-300 hover:bg-white/10 hover:text-purple-200"
+                    >
+                      <LayoutDashboard className="h-4 w-4" />
+                      {dashboardLink.label}
+                    </Link>
+                  )}
 
                   {user?.role === 'ROLE_USER' && (
                     <Link
@@ -240,6 +281,7 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
       {mobileMenuOpen && (
         <div className="border-t border-white/10 bg-[#0c0d14] px-4 py-4 md:hidden">
           <nav className="flex flex-col gap-2">
+
             <Link
               to="/"
               onClick={closeMenus}
@@ -270,6 +312,22 @@ export const Navbar = ({ selectedCity, onSelectCity }) => {
                 </span>
               )}
             </Link>
+
+            {/* Mobile Dashboard Link */}
+            {isAuthenticated && dashboardLink && (
+              <Link
+                to={dashboardLink.path}
+                onClick={closeMenus}
+                className={`flex items-center gap-2 rounded-lg px-4 py-3 font-medium ${
+                  isActive(dashboardLink.path)
+                    ? 'bg-purple-600/20 text-purple-400'
+                    : 'text-purple-300 hover:bg-white/5 hover:text-purple-200'
+                }`}
+              >
+                <LayoutDashboard className="h-4 w-4" />
+                {dashboardLink.label}
+              </Link>
+            )}
 
             {/* Mobile Apply as Organizer */}
             {isAuthenticated && user?.role === 'ROLE_USER' && (

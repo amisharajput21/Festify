@@ -20,11 +20,12 @@ public class JwtConfig {
     @Value("${app.jwt.secret}")
     private String jwtSecret;
 
-    @Bean
-    public SecretKey jwtSecretKey() {
-        byte[] keyBytes = java.util.Base64.getDecoder().decode(jwtSecret);
-        return new SecretKeySpec(keyBytes, "HmacSHA256");
-    }
+    
+   @Bean
+public SecretKey jwtSecretKey() {
+    byte[] keyBytes = jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    return new SecretKeySpec(keyBytes, "HmacSHA256");
+}
 
     @Bean
     public JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {

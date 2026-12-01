@@ -77,7 +77,7 @@ export const EventCard = ({ event, priority = false }) => {
               Starts From
             </span>
             <span className="text-base font-extrabold text-white tabular-nums">
-              ₹{event.startingPrice.toLocaleString('en-IN')}
+             ₹{(event.startingPrice ?? 0).toLocaleString('en-IN')}
             </span>
           </div>
 

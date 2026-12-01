@@ -255,7 +255,6 @@ export const bookingService = {
 
 // Admin Event Management APIs
 export const adminEventService = {
-  // Fetch all public/approved events
   async getAllEvents() {
     let response;
 
@@ -280,7 +279,6 @@ export const adminEventService = {
       : [];
   },
 
-  // Fetch pending events awaiting admin approval
   async getPendingEvents() {
     let response;
 
@@ -305,7 +303,6 @@ export const adminEventService = {
       : [];
   },
 
-  // Approve a pending event
   async approveEvent(eventId) {
     let response;
 
@@ -334,7 +331,6 @@ export const adminEventService = {
     return data ? formatBackendEvent(data) : null;
   },
 
-  // Reject a pending event
   async rejectEvent(eventId) {
     let response;
 
@@ -496,6 +492,35 @@ export const organizerEventService = {
     }
 
     return formatBackendEvent(data);
+  },
+
+  // Submit deletion request instead of directly deleting the event
+  async deleteEvent(eventId) {
+    let response;
+
+    try {
+      response = await fetch(
+        `${API_BASE_URL}/organizer/events/${eventId}/deletion-request`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders()
+        }
+      );
+    } catch {
+      throw new Error(
+        'Deletion request bhejte waqt backend se connection fail hua.'
+      );
+    }
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      throw new Error(
+        data?.message || `Deletion request failed. HTTP ${response.status}`
+      );
+    }
+
+    return data;
   }
 };
 

@@ -1,15 +1,27 @@
+
 package com.festify.backend.controller;
 
 import com.festify.backend.entity.Event;
 import com.festify.backend.entity.EventStatus;
+import com.festify.backend.entity.EventDeletionRequest;
+import com.festify.backend.entity.EventDeletionStatus;
+import com.festify.backend.entity.TicketCategory;
+
 import com.festify.backend.repository.EventRepository;
+import com.festify.backend.repository.TicketCategoryRepository;
+import com.festify.backend.repository.BookingRepository;
+import com.festify.backend.repository.EventDeletionRequestRepository;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 @RestController
 @RequestMapping("/api/v1/admin/events")
@@ -17,9 +29,20 @@ import java.util.List;
 public class AdminEventController {
 
     private final EventRepository eventRepository;
+    private final TicketCategoryRepository ticketCategoryRepository;
+    private final BookingRepository bookingRepository;
+    private final EventDeletionRequestRepository eventDeletionRequestRepository;
 
-    public AdminEventController(EventRepository eventRepository) {
+    public AdminEventController(
+            EventRepository eventRepository,
+            TicketCategoryRepository ticketCategoryRepository,
+            BookingRepository bookingRepository,
+            EventDeletionRequestRepository eventDeletionRequestRepository) {
+
         this.eventRepository = eventRepository;
+        this.ticketCategoryRepository = ticketCategoryRepository;
+        this.bookingRepository = bookingRepository;
+        this.eventDeletionRequestRepository = eventDeletionRequestRepository;
     }
 
     // Get all pending events
@@ -60,5 +83,127 @@ public class AdminEventController {
 
         event.setStatus(EventStatus.REJECTED);
         return eventRepository.save(event);
+    }
+
+    // Get pending deletion requests for admin
+    @GetMapping("/deletion-requests/pending")
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getPendingDeletionRequests() {
+
+        List<EventDeletionRequest> requests =
+                eventDeletionRequestRepository.findByStatus(
+                        EventDeletionStatus.PENDING);
+
+        return requests.stream().map(request -> {
+            Map<String, Object> data = new HashMap<>();
+
+            Event event = request.getEvent();
+
+            data.put("requestId", request.getId());
+            data.put("eventId", event.getId());
+            data.put("eventTitle", event.getTitle());
+            data.put("eventCity", event.getCity());
+            data.put("eventVenue", event.getVenue());
+            data.put("eventDate", event.getEventDate());
+            data.put("reason", request.getReason());
+            data.put("requestedAt", request.getRequestedAt());
+
+            return data;
+        }).toList();
+    }
+
+    // Approve deletion request
+    @PutMapping("/deletion-requests/{requestId}/approve")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void approveDeletionRequest(@PathVariable Long requestId) {
+
+        EventDeletionRequest request =
+                eventDeletionRequestRepository.findById(requestId)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Deletion request not found"));
+
+        if (request.getStatus() != EventDeletionStatus.PENDING) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This deletion request has already been reviewed");
+        }
+
+        Event event = request.getEvent();
+
+        if (event == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Requested event not found");
+        }
+
+        Long eventId = event.getId();
+
+        // Protect existing bookings
+        if (bookingRepository.existsByEventId(eventId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Event has bookings and cannot be deleted");
+        }
+
+        // Remove deletion request first because it references the event
+        eventDeletionRequestRepository.delete(request);
+
+        // Remove ticket categories
+        List<TicketCategory> categories =
+                ticketCategoryRepository.findByEventId(eventId);
+
+        ticketCategoryRepository.deleteAll(categories);
+
+        // Finally delete event
+        eventRepository.delete(event);
+    }
+
+    // Reject deletion request
+    @PutMapping("/deletion-requests/{requestId}/reject")
+    @Transactional
+    public EventDeletionRequest rejectDeletionRequest(
+            @PathVariable Long requestId) {
+
+        EventDeletionRequest request =
+                eventDeletionRequestRepository.findById(requestId)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Deletion request not found"));
+
+        if (request.getStatus() != EventDeletionStatus.PENDING) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This deletion request has already been reviewed");
+        }
+
+        request.setStatus(EventDeletionStatus.REJECTED);
+        request.setReviewedAt(LocalDateTime.now());
+
+        return eventDeletionRequestRepository.save(request);
+    }
+
+    // Direct admin deletion
+    @DeleteMapping("/{id}")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteEvent(@PathVariable Long id) {
+
+        Event event = eventRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Event not found"));
+
+        if (bookingRepository.existsByEventId(id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Event cannot be deleted because bookings exist");
+        }
+
+        List<TicketCategory> categories =
+                ticketCategoryRepository.findByEventId(id);
+
+        ticketCategoryRepository.deleteAll(categories);
+
+        eventRepository.delete(event);
     }
 }

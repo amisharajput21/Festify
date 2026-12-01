@@ -21,6 +21,7 @@ const OrganizerDashboardPage = () => {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -30,6 +31,7 @@ const OrganizerDashboardPage = () => {
     try {
       setLoading(true);
       setError('');
+
       const data = await organizerEventService.getMyEvents();
       setEvents(data);
     } catch (err) {
@@ -80,9 +82,13 @@ const OrganizerDashboardPage = () => {
     e.preventDefault();
     setError('');
 
-    if (!form.title.trim() || !form.city.trim() ||
-        !form.venue.trim() || !form.eventDate ||
-        form.startingPrice === '') {
+    if (
+      !form.title.trim() ||
+      !form.city.trim() ||
+      !form.venue.trim() ||
+      !form.eventDate ||
+      form.startingPrice === ''
+    ) {
       setError('Please saari required details fill karo.');
       return;
     }
@@ -125,6 +131,29 @@ const OrganizerDashboardPage = () => {
     }
   };
 
+  const handleDelete = async (event) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${event.title}"?\n\nThis action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setError('');
+      setDeletingId(event.id);
+
+      await organizerEventService.deleteEvent(event.id);
+
+      await loadEvents();
+    } catch (err) {
+      setError(
+        err.message || 'Event delete nahi ho paaya.'
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 text-white">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -134,9 +163,11 @@ const OrganizerDashboardPage = () => {
             <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-purple-400">
               Organizer Workspace
             </p>
+
             <h1 className="text-3xl font-bold sm:text-4xl">
               Welcome, {user?.name || 'Organizer'}!
             </h1>
+
             <p className="mt-2 text-slate-400">
               Manage your events and create memorable experiences.
             </p>
@@ -412,12 +443,23 @@ const OrganizerDashboardPage = () => {
                     Starting at ₹{event.price}
                   </p>
 
-                  <button
-                    onClick={() => openEditForm(event)}
-                    className="mt-5 w-full rounded-xl border border-purple-500/50 px-4 py-2.5 font-semibold text-purple-300 hover:bg-purple-500/10"
-                  >
-                    Edit Event
-                  </button>
+                  <div className="mt-5 flex gap-3">
+                    <button
+                      onClick={() => openEditForm(event)}
+                      disabled={deletingId !== null}
+                      className="flex-1 rounded-xl border border-purple-500/50 px-4 py-2.5 font-semibold text-purple-300 hover:bg-purple-500/10 disabled:opacity-50"
+                    >
+                      Edit Event
+                    </button>
+
+                    <button
+                      onClick={() => handleDelete(event)}
+                      disabled={deletingId !== null}
+                      className="flex-1 rounded-xl border border-red-500/50 px-4 py-2.5 font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-50"
+                    >
+                      {deletingId === event.id ? 'Deleting...' : 'Delete'}
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}

@@ -3,8 +3,12 @@ package com.festify.backend.repository;
 
 import com.festify.backend.entity.Booking;
 import org.springframework.data.jpa.repository.JpaRepository;
-import java.util.List;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
 import java.util.Optional;
+import java.util.List;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
 
@@ -12,17 +16,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByUserIdOrderByCreatedAtDesc(Long userId);
 
-    List<Booking> findByAttendeeEmailIgnoreCaseOrderByCreatedAtDesc(
-        String attendeeEmail
-    );
-    
-    @org.springframework.data.jpa.repository.Modifying
-    @org.springframework.data.jpa.repository.Query(
-        "UPDATE Booking b SET b.status = :status WHERE b.bookingId = :bookingId"
-    )
-    int updateStatus(
-        @org.springframework.data.repository.query.Param("bookingId") String bookingId,
-        @org.springframework.data.repository.query.Param("status") String status
-    );
+    List<Booking> findByAttendeeEmailIgnoreCaseOrderByCreatedAtDesc(String attendeeEmail);
 
+    boolean existsByEventId(Long eventId);
+
+    @Modifying
+    @Query("UPDATE Booking b SET b.status = :status WHERE b.bookingId = :bookingId")
+    int updateStatus(@Param("bookingId") String bookingId, @Param("status") String status);
 }
