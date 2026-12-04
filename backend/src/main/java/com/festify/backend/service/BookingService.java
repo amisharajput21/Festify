@@ -5,6 +5,7 @@ import com.festify.backend.dto.BookingRequest;
 import com.festify.backend.dto.BookingResponse;
 import com.festify.backend.entity.Booking;
 import com.festify.backend.entity.Event;
+import com.festify.backend.entity.EventStatus;
 import com.festify.backend.entity.TicketCategory;
 import com.festify.backend.entity.User;
 import com.festify.backend.repository.BookingRepository;
@@ -42,12 +43,18 @@ public class BookingService {
     }
 
     @Transactional
-   public BookingResponse createBooking(
-        BookingRequest request, String authenticatedEmail) {
+    public BookingResponse createBooking(
+            BookingRequest request, String authenticatedEmail) {
 
         Event event = eventRepository.findById(request.getEventId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Event not found"));
+
+        if (event.getStatus() != EventStatus.APPROVED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Bookings are not available for this event");
+        }
 
         TicketCategory category = ticketCategoryRepository
                 .findByIdForUpdate(request.getTicketCategoryId())
@@ -70,10 +77,10 @@ public class BookingService {
                     HttpStatus.CONFLICT, "Not enough tickets available");
         }
 
-       User user = userRepository.findByEmail(
-        authenticatedEmail.trim().toLowerCase())
-        .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Authenticated user not found"));
+        User user = userRepository.findByEmail(
+                authenticatedEmail.trim().toLowerCase())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Authenticated user not found"));
 
         BigDecimal unitPrice = category.getPrice();
 
@@ -122,18 +129,18 @@ public class BookingService {
                     HttpStatus.BAD_REQUEST, "Email is required");
         }
 
-        User user = userRepository.findByEmail(email.trim().toLowerCase())
-        .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "User not found"));
+        User user = userRepository.findByEmail(
+                email.trim().toLowerCase())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
 
-return bookingRepository
-        .findByUserIdOrderByCreatedAtDesc(user.getId())
-        .stream()
-        .map(BookingResponse::new)
-        .toList();
+        return bookingRepository
+                .findByUserIdOrderByCreatedAtDesc(user.getId())
+                .stream()
+                .map(BookingResponse::new)
+                .toList();
     }
 
-    
     @Transactional
     public BookingResponse cancelBooking(String bookingId, String email) {
 
@@ -147,7 +154,7 @@ return bookingRepository
                         HttpStatus.NOT_FOUND, "Booking not found"));
 
         if (booking.getUser() == null
-        || !booking.getUser().getEmail().equalsIgnoreCase(email.trim())) {
+                || !booking.getUser().getEmail().equalsIgnoreCase(email.trim())) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "You cannot cancel this booking");
         }
@@ -177,7 +184,8 @@ return bookingRepository
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Ticket category not found"));
 
-        int updatedSeats = category.getAvailableSeats() + booking.getQuantity();
+        int updatedSeats = category.getAvailableSeats()
+                + booking.getQuantity();
 
         category.setAvailableSeats(
                 Math.min(updatedSeats, category.getTotalSeats()));
@@ -191,4 +199,50 @@ return bookingRepository
         return new BookingResponse(cancelledBooking);
     }
 
+    @Transactional
+    public void cancelPendingBookingsForEvent(Long eventId) {
+
+        List<Booking> bookings = bookingRepository.findByEvent_Id(eventId);
+
+        // Validate every booking before making any changes.
+        for (Booking booking : bookings) {
+
+            if (!"PENDING".equalsIgnoreCase(booking.getPaymentStatus())
+                    || !"PENDING".equalsIgnoreCase(booking.getStatus())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Event has paid or non-pending bookings. Manual review required.");
+            }
+
+            if (booking.getTicketCategory() == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Ticket category reference is missing.");
+            }
+        }
+
+        // Cancel pending bookings and restore ticket availability.
+        for (Booking booking : bookings) {
+
+            Long categoryId = booking.getTicketCategory().getId();
+
+            TicketCategory category = ticketCategoryRepository
+                    .findByIdForUpdate(categoryId)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND,
+                            "Ticket category not found"));
+
+            int updatedSeats = category.getAvailableSeats()
+                    + booking.getQuantity();
+
+            category.setAvailableSeats(
+                    Math.min(updatedSeats, category.getTotalSeats()));
+
+            ticketCategoryRepository.save(category);
+
+            booking.setStatus("CANCELLED");
+            bookingRepository.save(booking);
+        }
+    }
 }
