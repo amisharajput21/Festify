@@ -36,6 +36,11 @@ export default function AdminDashboardPage() {
   const [deletionMessage, setDeletionMessage] = useState('');
   const [deletionProcessingId, setDeletionProcessingId] = useState(null);
 
+  // Deletion History
+  const [deletionHistory, setDeletionHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+
   // Load Organizer Applications
   const loadApplications = useCallback(async () => {
     setLoading(true);
@@ -102,17 +107,36 @@ export default function AdminDashboardPage() {
     }
   }, []);
 
+  // Load Deletion History
+  const loadDeletionHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError('');
+
+    try {
+      const data = await adminEventService.getDeletionRequestHistory();
+      setDeletionHistory(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setHistoryError(
+        err.message || 'Failed to load deletion history.'
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
   // Load all dashboard data
   useEffect(() => {
     loadApplications();
     loadEvents();
     loadPendingEvents();
     loadDeletionRequests();
+    loadDeletionHistory();
   }, [
     loadApplications,
     loadEvents,
     loadPendingEvents,
-    loadDeletionRequests
+    loadDeletionRequests,
+    loadDeletionHistory
   ]);
 
   // Review Organizer Application
@@ -213,6 +237,7 @@ export default function AdminDashboardPage() {
       );
 
       await loadEvents();
+      await loadDeletionHistory();
     } catch (err) {
       setDeletionError(
         err.message || 'Event deletion approve nahi ho paya.'
@@ -248,6 +273,8 @@ export default function AdminDashboardPage() {
       setDeletionMessage(
         `Deletion request for "${request.eventTitle}" rejected successfully.`
       );
+
+      await loadDeletionHistory();
     } catch (err) {
       setDeletionError(
         err.message || 'Deletion request reject nahi ho payi.'
@@ -288,8 +315,11 @@ export default function AdminDashboardPage() {
           onClick={() => {
             loadApplications();
             loadDeletionRequests();
+            loadDeletionHistory();
+            loadEvents();
+            loadPendingEvents();
           }}
-          disabled={loading || deletionLoading}
+          disabled={loading || deletionLoading || historyLoading}
           className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-5 py-2 rounded-lg font-semibold"
         >
           Refresh Dashboard
@@ -392,7 +422,7 @@ export default function AdminDashboardPage() {
 
                   <p className="text-slate-300">
                     <span className="text-slate-400">Event ID:</span>{' '}
-                    {request.eventId}
+                    {request.eventId ?? 'Not available'}
                   </p>
 
                   <p className="text-slate-300">
@@ -441,6 +471,123 @@ export default function AdminDashboardPage() {
                   >
                     Reject Request
                   </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Deletion History */}
+      <section className="mt-10">
+        <div className="flex flex-wrap justify-between items-center gap-4 mb-5">
+          <div>
+            <h2 className="text-2xl font-bold">
+              Deletion History
+            </h2>
+            <p className="text-slate-400 mt-1">
+              All approved and rejected event deletion requests.
+            </p>
+          </div>
+
+          <button
+            onClick={loadDeletionHistory}
+            disabled={historyLoading}
+            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-5 py-2 rounded-lg font-semibold"
+          >
+            {historyLoading ? 'Loading...' : 'Refresh History'}
+          </button>
+        </div>
+
+        {historyError && (
+          <div className="bg-red-900/40 border border-red-700 text-red-300 p-4 rounded-lg mb-5">
+            {historyError}
+          </div>
+        )}
+
+        {historyLoading && deletionHistory.length === 0 ? (
+          <p className="text-slate-400">
+            Deletion history load ho rahi hai...
+          </p>
+        ) : deletionHistory.length === 0 ? (
+          <div className="bg-slate-900 p-8 rounded-xl text-center">
+            <h3 className="text-xl font-semibold">
+              No Deletion History
+            </h3>
+            <p className="text-slate-400 mt-2">
+              Abhi koi approved ya rejected deletion request nahi hai.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {deletionHistory.map((request) => (
+              <div
+                key={request.requestId}
+                className="bg-slate-900 border border-slate-700 p-6 rounded-xl"
+              >
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                  <h3 className="text-xl font-semibold">
+                    {request.eventTitle || 'Untitled Event'}
+                  </h3>
+
+                  <span
+                    className={`px-3 py-1 rounded-full text-sm font-semibold ${
+                      request.status === 'APPROVED'
+                        ? 'bg-green-900/40 text-green-300'
+                        : 'bg-red-900/40 text-red-300'
+                    }`}
+                  >
+                    {request.status}
+                  </span>
+                </div>
+
+                <div className="mt-4 space-y-2 text-sm">
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Request ID:</span>{' '}
+                    {request.requestId}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Event ID:</span>{' '}
+                    {request.eventId ?? 'Event deleted'}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">City:</span>{' '}
+                    {request.eventCity || 'Not specified'}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Venue:</span>{' '}
+                    {request.eventVenue || 'Not specified'}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Event Date:</span>{' '}
+                    {formatEventDate(request.eventDate)}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Reason:</span>{' '}
+                    {request.reason || 'Not provided'}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Requested At:</span>{' '}
+                    {formatEventDate(request.requestedAt)}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Reviewed At:</span>{' '}
+                    {formatEventDate(request.reviewedAt)}
+                  </p>
+
+                  {request.adminComment && (
+                    <p className="text-slate-300">
+                      <span className="text-slate-400">Admin Comment:</span>{' '}
+                      {request.adminComment}
+                    </p>
+                  )}
                 </div>
               </div>
             ))}

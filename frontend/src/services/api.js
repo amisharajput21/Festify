@@ -389,6 +389,27 @@ export const adminEventService = {
     return Array.isArray(data) ? data : [];
   },
 
+  getDeletionRequestHistory: async () => {
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/admin/events/deletion-requests/history`,
+      {
+        method: 'GET',
+        headers: getAuthHeaders()
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error('Failed to load deletion history');
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('Get deletion history error:', error);
+    throw error;
+  }
+},
+
   // Approve deletion request
   async approveDeletionRequest(requestId) {
     let response;
