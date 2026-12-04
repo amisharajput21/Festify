@@ -27,6 +27,18 @@ const OrganizerDashboardPage = () => {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(initialForm);
 
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
+
+  // Clean up temporary image preview URLs
+  useEffect(() => {
+    return () => {
+      if (imagePreview.startsWith('blob:')) {
+        URL.revokeObjectURL(imagePreview);
+      }
+    };
+  }, [imagePreview]);
+
   const loadEvents = async () => {
     try {
       setLoading(true);
@@ -54,15 +66,48 @@ const OrganizerDashboardPage = () => {
     }));
   };
 
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Only JPG, PNG and WebP images are allowed.');
+      setSelectedImage(null);
+      setImagePreview('');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image size must not exceed 5 MB.');
+      setSelectedImage(null);
+      setImagePreview('');
+      e.target.value = '';
+      return;
+    }
+
+    setError('');
+    setSelectedImage(file);
+    setImagePreview(URL.createObjectURL(file));
+  };
+
+  const resetImageSelection = () => {
+    setSelectedImage(null);
+    setImagePreview('');
+  };
+
   const openCreateForm = () => {
     setEditingId(null);
     setForm(initialForm);
+    resetImageSelection();
     setShowForm(true);
     setError('');
   };
 
   const openEditForm = (event) => {
     setEditingId(event.id);
+
     setForm({
       title: event.title || '',
       description: event.description || '',
@@ -74,7 +119,17 @@ const OrganizerDashboardPage = () => {
       imageUrl: event.image || '',
       featured: event.isFeatured || false
     });
+
+    resetImageSelection();
     setShowForm(true);
+    setError('');
+  };
+
+  const closeForm = () => {
+    setShowForm(false);
+    setForm(initialForm);
+    resetImageSelection();
+    setEditingId(null);
     setError('');
   };
 
@@ -105,6 +160,7 @@ const OrganizerDashboardPage = () => {
       title: form.title.trim(),
       city: form.city.trim(),
       venue: form.venue.trim(),
+      imageUrl: form.imageUrl.trim(),
       startingPrice: price,
       eventDate: form.eventDate.length === 16
         ? `${form.eventDate}:00`
@@ -114,6 +170,13 @@ const OrganizerDashboardPage = () => {
     try {
       setSaving(true);
 
+      // Upload selected computer image first.
+      // If no file is selected, the image URL is used.
+      if (selectedImage) {
+        eventData.imageUrl =
+          await organizerEventService.uploadEventImage(selectedImage);
+      }
+
       if (editingId) {
         await organizerEventService.updateEvent(editingId, eventData);
       } else {
@@ -122,7 +185,9 @@ const OrganizerDashboardPage = () => {
 
       setShowForm(false);
       setForm(initialForm);
+      resetImageSelection();
       setEditingId(null);
+
       await loadEvents();
     } catch (err) {
       setError(err.message || 'Event save nahi ho paaya.');
@@ -146,13 +211,16 @@ const OrganizerDashboardPage = () => {
 
       await loadEvents();
     } catch (err) {
-      setError(
-        err.message || 'Event delete nahi ho paaya.'
-      );
+      setError(err.message || 'Event delete nahi ho paaya.');
     } finally {
       setDeletingId(null);
     }
   };
+
+  // File preview takes priority over URL preview.
+  const previewSource = selectedImage
+    ? imagePreview
+    : form.imageUrl;
 
   return (
     <div className="min-h-screen bg-slate-950 text-white">
@@ -203,6 +271,7 @@ const OrganizerDashboardPage = () => {
 
         {showForm && (
           <div className="mb-10 rounded-2xl border border-purple-500/30 bg-slate-900 p-6 sm:p-8">
+
             <div className="mb-6 flex items-center justify-between gap-4">
               <h2 className="text-2xl font-bold">
                 {editingId ? 'Edit Event' : 'Create New Event'}
@@ -210,10 +279,7 @@ const OrganizerDashboardPage = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  setShowForm(false);
-                  setError('');
-                }}
+                onClick={closeForm}
                 className="text-slate-400 hover:text-white"
               >
                 Close ✕
@@ -226,6 +292,7 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Event Title *
                 </label>
+
                 <input
                   name="title"
                   value={form.title}
@@ -240,6 +307,7 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Category *
                 </label>
+
                 <select
                   name="category"
                   value={form.category}
@@ -258,6 +326,7 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   City *
                 </label>
+
                 <input
                   name="city"
                   value={form.city}
@@ -272,6 +341,7 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Venue *
                 </label>
+
                 <input
                   name="venue"
                   value={form.venue}
@@ -286,6 +356,7 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Event Date & Time *
                 </label>
+
                 <input
                   type="datetime-local"
                   name="eventDate"
@@ -300,6 +371,7 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Starting Price (₹) *
                 </label>
+
                 <input
                   type="number"
                   min="0"
@@ -313,10 +385,30 @@ const OrganizerDashboardPage = () => {
                 />
               </div>
 
+              {/* Computer image upload */}
               <div className="sm:col-span-2">
                 <label className="mb-2 block text-sm text-slate-300">
-                  Event Image URL
+                  Upload Event Image
                 </label>
+
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleImageChange}
+                  className="w-full rounded-xl border border-white/10 bg-slate-800 px-4 py-3 text-sm text-white file:mr-4 file:rounded-lg file:border-0 file:bg-purple-600 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-purple-500"
+                />
+
+                <p className="mt-2 text-xs text-slate-400">
+                  JPG, PNG or WebP. Maximum size: 5 MB.
+                </p>
+              </div>
+
+              {/* Image URL fallback */}
+              <div className="sm:col-span-2">
+                <label className="mb-2 block text-sm text-slate-300">
+                  Or Use Event Image URL
+                </label>
+
                 <input
                   type="url"
                   name="imageUrl"
@@ -325,12 +417,35 @@ const OrganizerDashboardPage = () => {
                   className="w-full rounded-xl border border-white/10 bg-slate-800 px-4 py-3 text-white"
                   placeholder="https://example.com/event-image.jpg"
                 />
+
+                <p className="mt-2 text-xs text-slate-400">
+                  If you select a computer image, it will be used instead of this URL.
+                </p>
               </div>
+
+              {/* Image preview */}
+              {previewSource && (
+                <div className="sm:col-span-2">
+                  <p className="mb-2 text-sm font-semibold text-slate-300">
+                    Image Preview
+                  </p>
+
+                  <img
+                    src={previewSource}
+                    alt="Event preview"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                    className="h-52 w-full rounded-xl border border-white/10 object-cover sm:w-96"
+                  />
+                </div>
+              )}
 
               <div className="sm:col-span-2">
                 <label className="mb-2 block text-sm text-slate-300">
                   Description
                 </label>
+
                 <textarea
                   name="description"
                   value={form.description}
@@ -349,6 +464,7 @@ const OrganizerDashboardPage = () => {
                   checked={form.featured}
                   onChange={handleChange}
                 />
+
                 <label htmlFor="featured" className="text-sm text-slate-300">
                   Mark as featured
                 </label>
@@ -360,17 +476,23 @@ const OrganizerDashboardPage = () => {
                   disabled={saving}
                   className="rounded-xl bg-purple-600 px-7 py-3 font-semibold hover:bg-purple-500 disabled:opacity-50"
                 >
-                  {saving ? 'Saving...' : editingId ? 'Update Event' : 'Create Event'}
+                  {saving
+                    ? 'Saving...'
+                    : editingId
+                      ? 'Update Event'
+                      : 'Create Event'}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setShowForm(false)}
-                  className="rounded-xl border border-white/20 px-7 py-3 text-slate-300 hover:bg-white/5"
+                  onClick={closeForm}
+                  disabled={saving}
+                  className="rounded-xl border border-white/20 px-7 py-3 text-slate-300 hover:bg-white/5 disabled:opacity-50"
                 >
                   Cancel
                 </button>
               </div>
+
             </form>
           </div>
         )}
@@ -393,9 +515,11 @@ const OrganizerDashboardPage = () => {
         ) : events.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/20 py-16 text-center">
             <h3 className="text-xl font-semibold">No events yet</h3>
+
             <p className="mt-2 text-slate-400">
               Create your first event to get started.
             </p>
+
             <button
               onClick={openCreateForm}
               className="mt-6 rounded-xl bg-purple-600 px-6 py-3 font-semibold hover:bg-purple-500"
@@ -411,11 +535,21 @@ const OrganizerDashboardPage = () => {
                 className="overflow-hidden rounded-2xl border border-white/10 bg-white/5"
               >
                 {event.image ? (
-                  <img
-                    src={event.image}
-                    alt={event.title}
-                    className="h-48 w-full object-cover"
-                  />
+                  <>
+                    <img
+                      src={event.image}
+                      alt={event.title}
+                      onError={(e) => {
+                        e.currentTarget.classList.add('hidden');
+                        e.currentTarget.nextElementSibling?.classList.remove('hidden');
+                      }}
+                      className="h-48 w-full object-cover"
+                    />
+
+                    <div className="hidden h-48 items-center justify-center bg-gradient-to-br from-purple-900 to-slate-800 text-4xl">
+                      🎟️
+                    </div>
+                  </>
                 ) : (
                   <div className="flex h-48 items-center justify-center bg-gradient-to-br from-purple-900 to-slate-800 text-4xl">
                     🎟️
@@ -436,7 +570,9 @@ const OrganizerDashboardPage = () => {
                   </p>
 
                   <p className="mt-1 text-sm text-slate-400">
-                    📅 {event.date ? new Date(event.date).toLocaleString() : 'Date not set'}
+                    📅 {event.date
+                      ? new Date(event.date).toLocaleString()
+                      : 'Date not set'}
                   </p>
 
                   <p className="mt-3 font-semibold">

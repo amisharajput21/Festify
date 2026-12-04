@@ -541,6 +541,47 @@ export const organizerEventService = {
       : [];
   },
 
+
+  // Upload event image to Cloudinary through backend
+  async uploadEventImage(file) {
+    if (!file) {
+      throw new Error('Please select an image.');
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    let response;
+
+    try {
+      response = await fetch(
+        `${API_BASE_URL}/organizer/events/upload-image`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: formData
+        }
+      );
+    } catch {
+      throw new Error('Image upload server se connect nahi ho pa raha.');
+    }
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      throw new Error(
+        data?.message || `Image upload failed. HTTP ${response.status}`
+      );
+    }
+
+    if (!data?.imageUrl) {
+      throw new Error('Backend ne image URL return nahi kiya.');
+    }
+
+    return data.imageUrl;
+  },
+
+
   async createEvent(eventData) {
     const response = await fetch(`${API_BASE_URL}/organizer/events`, {
       method: 'POST',
