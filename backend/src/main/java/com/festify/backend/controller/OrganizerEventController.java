@@ -32,7 +32,8 @@ import java.util.Optional;
 @CrossOrigin(origins = {
     "http://localhost:3000",
     "http://localhost:3001",
-    "http://localhost:5173"
+    "http://localhost:5173",
+    "https://festify-iota.vercel.app"
 })
 public class OrganizerEventController {
 
@@ -134,34 +135,6 @@ public class OrganizerEventController {
         return eventRepository.save(event);
     }
 
-    // Direct deletion (kept temporarily until frontend is switched)
-    @DeleteMapping("/{id}")
-    @Transactional
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteEvent(
-            @PathVariable Long id,
-            @AuthenticationPrincipal Jwt jwt) {
-
-        User organizer = getOrganizer(jwt);
-
-        Event event = eventRepository
-                .findByIdAndOrganizer_Id(id, organizer.getId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Your event not found"));
-
-        if (bookingRepository.existsByEventId(id)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "This event cannot be deleted because bookings exist");
-        }
-
-        List<TicketCategory> categories =
-                ticketCategoryRepository.findByEventId(id);
-
-        ticketCategoryRepository.deleteAll(categories);
-        eventRepository.delete(event);
-    }
-
     // Submit event deletion request to admin
     @PostMapping("/{id}/deletion-request")
     @Transactional
@@ -188,9 +161,16 @@ public class OrganizerEventController {
         }
 
         EventDeletionRequest deletionRequest = new EventDeletionRequest();
+
         deletionRequest.setEvent(event);
         deletionRequest.setOrganizer(organizer);
         deletionRequest.setStatus(EventDeletionStatus.PENDING);
+
+        // Save event details as a permanent history snapshot
+        deletionRequest.setEventTitle(event.getTitle());
+        deletionRequest.setEventCity(event.getCity());
+        deletionRequest.setEventVenue(event.getVenue());
+        deletionRequest.setEventDate(event.getEventDate());
 
         return eventDeletionRequestRepository.save(deletionRequest);
     }

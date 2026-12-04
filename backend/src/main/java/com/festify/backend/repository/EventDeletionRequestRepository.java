@@ -1,3 +1,4 @@
+
 package com.festify.backend.repository;
 
 import com.festify.backend.entity.EventDeletionRequest;
@@ -16,6 +17,8 @@ public interface EventDeletionRequestRepository
             Long eventId,
             EventDeletionStatus status
     );
+
+    List<EventDeletionRequest> findByEvent_Id(Long eventId);
 
     List<EventDeletionRequest> findByOrganizer_Id(Long organizerId);
 }

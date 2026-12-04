@@ -45,13 +45,11 @@ public class AdminEventController {
         this.eventDeletionRequestRepository = eventDeletionRequestRepository;
     }
 
-    // Get all pending events
     @GetMapping("/pending")
     public List<Event> getPendingEvents() {
         return eventRepository.findByStatus(EventStatus.PENDING);
     }
 
-    // Approve only pending events
     @PutMapping("/{id}/approve")
     public Event approveEvent(@PathVariable Long id) {
         Event event = eventRepository.findById(id)
@@ -68,7 +66,6 @@ public class AdminEventController {
         return eventRepository.save(event);
     }
 
-    // Reject only pending events
     @PutMapping("/{id}/reject")
     public Event rejectEvent(@PathVariable Long id) {
         Event event = eventRepository.findById(id)
@@ -85,7 +82,7 @@ public class AdminEventController {
         return eventRepository.save(event);
     }
 
-    // Get pending deletion requests for admin
+    // Get pending deletion requests
     @GetMapping("/deletion-requests/pending")
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getPendingDeletionRequests() {
@@ -100,11 +97,36 @@ public class AdminEventController {
             Event event = request.getEvent();
 
             data.put("requestId", request.getId());
-            data.put("eventId", event.getId());
-            data.put("eventTitle", event.getTitle());
-            data.put("eventCity", event.getCity());
-            data.put("eventVenue", event.getVenue());
-            data.put("eventDate", event.getEventDate());
+            data.put("eventId", event != null ? event.getId() : null);
+
+            data.put(
+                    "eventTitle",
+                    request.getEventTitle() != null
+                            ? request.getEventTitle()
+                            : event != null ? event.getTitle() : null
+            );
+
+            data.put(
+                    "eventCity",
+                    request.getEventCity() != null
+                            ? request.getEventCity()
+                            : event != null ? event.getCity() : null
+            );
+
+            data.put(
+                    "eventVenue",
+                    request.getEventVenue() != null
+                            ? request.getEventVenue()
+                            : event != null ? event.getVenue() : null
+            );
+
+            data.put(
+                    "eventDate",
+                    request.getEventDate() != null
+                            ? request.getEventDate()
+                            : event != null ? event.getEventDate() : null
+            );
+
             data.put("reason", request.getReason());
             data.put("requestedAt", request.getRequestedAt());
 
@@ -112,7 +134,35 @@ public class AdminEventController {
         }).toList();
     }
 
-    // Approve deletion request
+    // Preserve all deletion request history before deleting an event
+    private void preserveDeletionHistory(Event event) {
+
+        List<EventDeletionRequest> requests =
+                eventDeletionRequestRepository.findByEvent_Id(event.getId());
+
+        LocalDateTime now = LocalDateTime.now();
+
+        for (EventDeletionRequest request : requests) {
+
+            request.setEventTitle(event.getTitle());
+            request.setEventCity(event.getCity());
+            request.setEventVenue(event.getVenue());
+            request.setEventDate(event.getEventDate());
+
+            // Remove foreign-key reference before event deletion
+            request.setEvent(null);
+
+            // Pending requests become approved when the event is deleted
+            if (request.getStatus() == EventDeletionStatus.PENDING) {
+                request.setStatus(EventDeletionStatus.APPROVED);
+                request.setReviewedAt(now);
+            }
+        }
+
+        eventDeletionRequestRepository.saveAll(requests);
+    }
+
+    // Approve deletion request and preserve history
     @PutMapping("/deletion-requests/{requestId}/approve")
     @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -139,23 +189,22 @@ public class AdminEventController {
 
         Long eventId = event.getId();
 
-        // Protect existing bookings
         if (bookingRepository.existsByEventId(eventId)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Event has bookings and cannot be deleted");
         }
 
-        // Remove deletion request first because it references the event
-        eventDeletionRequestRepository.delete(request);
+        // Detach all related requests and preserve their history
+        preserveDeletionHistory(event);
 
-        // Remove ticket categories
+        // Delete ticket categories
         List<TicketCategory> categories =
                 ticketCategoryRepository.findByEventId(eventId);
 
         ticketCategoryRepository.deleteAll(categories);
 
-        // Finally delete event
+        // Delete event while retaining deletion request history
         eventRepository.delete(event);
     }
 
@@ -198,6 +247,9 @@ public class AdminEventController {
                     HttpStatus.CONFLICT,
                     "Event cannot be deleted because bookings exist");
         }
+
+        // Preserve PENDING and REJECTED request history
+        preserveDeletionHistory(event);
 
         List<TicketCategory> categories =
                 ticketCategoryRepository.findByEventId(id);

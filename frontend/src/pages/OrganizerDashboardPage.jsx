@@ -23,6 +23,7 @@ const OrganizerDashboardPage = () => {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(initialForm);
@@ -30,7 +31,6 @@ const OrganizerDashboardPage = () => {
   const [selectedImage, setSelectedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
 
-  // Clean up temporary image preview URLs
   useEffect(() => {
     return () => {
       if (imagePreview.startsWith('blob:')) {
@@ -88,6 +88,7 @@ const OrganizerDashboardPage = () => {
     }
 
     setError('');
+    setSuccess('');
     setSelectedImage(file);
     setImagePreview(URL.createObjectURL(file));
   };
@@ -103,6 +104,7 @@ const OrganizerDashboardPage = () => {
     resetImageSelection();
     setShowForm(true);
     setError('');
+    setSuccess('');
   };
 
   const openEditForm = (event) => {
@@ -113,7 +115,7 @@ const OrganizerDashboardPage = () => {
       description: event.description || '',
       category: event.category || 'Music',
       city: event.city || '',
-      venue: event.venue || '',
+      venue: event.location || '',
       eventDate: event.date ? event.date.slice(0, 16) : '',
       startingPrice: event.price ?? '',
       imageUrl: event.image || '',
@@ -123,6 +125,7 @@ const OrganizerDashboardPage = () => {
     resetImageSelection();
     setShowForm(true);
     setError('');
+    setSuccess('');
   };
 
   const closeForm = () => {
@@ -136,6 +139,7 @@ const OrganizerDashboardPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
 
     if (
       !form.title.trim() ||
@@ -170,8 +174,6 @@ const OrganizerDashboardPage = () => {
     try {
       setSaving(true);
 
-      // Upload selected computer image first.
-      // If no file is selected, the image URL is used.
       if (selectedImage) {
         eventData.imageUrl =
           await organizerEventService.uploadEventImage(selectedImage);
@@ -188,6 +190,12 @@ const OrganizerDashboardPage = () => {
       resetImageSelection();
       setEditingId(null);
 
+      setSuccess(
+        editingId
+          ? 'Event updated successfully!'
+          : 'Event created successfully!'
+      );
+
       await loadEvents();
     } catch (err) {
       setError(err.message || 'Event save nahi ho paaya.');
@@ -198,26 +206,30 @@ const OrganizerDashboardPage = () => {
 
   const handleDelete = async (event) => {
     const confirmed = window.confirm(
-      `Are you sure you want to delete "${event.title}"?\n\nThis action cannot be undone.`
+      `Are you sure you want to request deletion of "${event.title}"?\n\nYour request will be sent to the admin for approval. The event will remain visible until the admin approves the request.`
     );
 
     if (!confirmed) return;
 
     try {
       setError('');
+      setSuccess('');
       setDeletingId(event.id);
 
       await organizerEventService.deleteEvent(event.id);
 
-      await loadEvents();
+      setSuccess(
+        'Deletion request sent successfully! Your event will remain visible until the admin reviews your request.'
+      );
     } catch (err) {
-      setError(err.message || 'Event delete nahi ho paaya.');
+      setError(
+        err.message || 'Event deletion request nahi bheji ja saki.'
+      );
     } finally {
       setDeletingId(null);
     }
   };
 
-  // File preview takes priority over URL preview.
   const previewSource = selectedImage
     ? imagePreview
     : form.imageUrl;
@@ -269,6 +281,12 @@ const OrganizerDashboardPage = () => {
           </div>
         )}
 
+        {success && (
+          <div className="mb-6 rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-green-300">
+            {success}
+          </div>
+        )}
+
         {showForm && (
           <div className="mb-10 rounded-2xl border border-purple-500/30 bg-slate-900 p-6 sm:p-8">
 
@@ -292,7 +310,6 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Event Title *
                 </label>
-
                 <input
                   name="title"
                   value={form.title}
@@ -307,7 +324,6 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Category *
                 </label>
-
                 <select
                   name="category"
                   value={form.category}
@@ -326,7 +342,6 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   City *
                 </label>
-
                 <input
                   name="city"
                   value={form.city}
@@ -341,7 +356,6 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Venue *
                 </label>
-
                 <input
                   name="venue"
                   value={form.venue}
@@ -356,7 +370,6 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Event Date & Time *
                 </label>
-
                 <input
                   type="datetime-local"
                   name="eventDate"
@@ -371,7 +384,6 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Starting Price (₹) *
                 </label>
-
                 <input
                   type="number"
                   min="0"
@@ -385,30 +397,25 @@ const OrganizerDashboardPage = () => {
                 />
               </div>
 
-              {/* Computer image upload */}
               <div className="sm:col-span-2">
                 <label className="mb-2 block text-sm text-slate-300">
                   Upload Event Image
                 </label>
-
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   onChange={handleImageChange}
                   className="w-full rounded-xl border border-white/10 bg-slate-800 px-4 py-3 text-sm text-white file:mr-4 file:rounded-lg file:border-0 file:bg-purple-600 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-purple-500"
                 />
-
                 <p className="mt-2 text-xs text-slate-400">
                   JPG, PNG or WebP. Maximum size: 5 MB.
                 </p>
               </div>
 
-              {/* Image URL fallback */}
               <div className="sm:col-span-2">
                 <label className="mb-2 block text-sm text-slate-300">
                   Or Use Event Image URL
                 </label>
-
                 <input
                   type="url"
                   name="imageUrl"
@@ -417,19 +424,16 @@ const OrganizerDashboardPage = () => {
                   className="w-full rounded-xl border border-white/10 bg-slate-800 px-4 py-3 text-white"
                   placeholder="https://example.com/event-image.jpg"
                 />
-
                 <p className="mt-2 text-xs text-slate-400">
                   If you select a computer image, it will be used instead of this URL.
                 </p>
               </div>
 
-              {/* Image preview */}
               {previewSource && (
                 <div className="sm:col-span-2">
                   <p className="mb-2 text-sm font-semibold text-slate-300">
                     Image Preview
                   </p>
-
                   <img
                     src={previewSource}
                     alt="Event preview"
@@ -445,7 +449,6 @@ const OrganizerDashboardPage = () => {
                 <label className="mb-2 block text-sm text-slate-300">
                   Description
                 </label>
-
                 <textarea
                   name="description"
                   value={form.description}
@@ -464,7 +467,6 @@ const OrganizerDashboardPage = () => {
                   checked={form.featured}
                   onChange={handleChange}
                 />
-
                 <label htmlFor="featured" className="text-sm text-slate-300">
                   Mark as featured
                 </label>
@@ -499,7 +501,6 @@ const OrganizerDashboardPage = () => {
 
         <div className="mb-6 flex items-center justify-between">
           <h2 className="text-2xl font-bold">My Events</h2>
-
           <button
             onClick={loadEvents}
             className="text-sm text-purple-400 hover:text-purple-300"
@@ -515,11 +516,9 @@ const OrganizerDashboardPage = () => {
         ) : events.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/20 py-16 text-center">
             <h3 className="text-xl font-semibold">No events yet</h3>
-
             <p className="mt-2 text-slate-400">
               Create your first event to get started.
             </p>
-
             <button
               onClick={openCreateForm}
               className="mt-6 rounded-xl bg-purple-600 px-6 py-3 font-semibold hover:bg-purple-500"
@@ -545,7 +544,6 @@ const OrganizerDashboardPage = () => {
                       }}
                       className="h-48 w-full object-cover"
                     />
-
                     <div className="hidden h-48 items-center justify-center bg-gradient-to-br from-purple-900 to-slate-800 text-4xl">
                       🎟️
                     </div>
@@ -593,7 +591,7 @@ const OrganizerDashboardPage = () => {
                       disabled={deletingId !== null}
                       className="flex-1 rounded-xl border border-red-500/50 px-4 py-2.5 font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-50"
                     >
-                      {deletingId === event.id ? 'Deleting...' : 'Delete'}
+                      {deletingId === event.id ? 'Sending...' : 'Request Delete'}
                     </button>
                   </div>
                 </div>
