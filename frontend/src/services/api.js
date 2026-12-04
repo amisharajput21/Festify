@@ -562,6 +562,19 @@ export const organizerEventService = {
       : [];
   },
 
+  async getMyRequests() {
+    const response = await fetch(`${API_BASE_URL}/organizer/events/requests`, {
+      headers: getAuthHeaders()
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(
+        data?.message || `Failed to fetch organizer requests. HTTP ${response.status}`
+      );
+    }
+    return Array.isArray(data) ? data : [];
+  },
+
 
   // Upload event image to Cloudinary through backend
   async uploadEventImage(file) {

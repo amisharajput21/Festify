@@ -24,7 +24,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/v1/organizer/events")
@@ -77,6 +80,76 @@ public class OrganizerEventController {
         return eventRepository.findByOrganizer_Id(organizer.getId());
     }
 
+    // Combined create-event and deletion request history for this organizer.
+    @GetMapping("/requests")
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getMyRequests(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        User organizer = getOrganizer(jwt);
+        List<Map<String, Object>> result = new ArrayList<>();
+
+        for (Event event : eventRepository.findByOrganizer_Id(organizer.getId())) {
+            Map<String, Object> item = new HashMap<>();
+            item.put("requestId", "CREATE-" + event.getId());
+            item.put("requestType", "CREATE_EVENT");
+            item.put("eventId", event.getId());
+            item.put("eventTitle", event.getTitle());
+            item.put("city", event.getCity());
+            item.put("venue", event.getVenue());
+            item.put("requestedAt", event.getCreatedAt());
+            item.put("reviewedAt", event.getReviewedAt());
+            item.put("adminComment", event.getAdminComment());
+            item.put("status", mapCreateStatus(event.getStatus()));
+            result.add(item);
+        }
+
+        for (EventDeletionRequest request :
+                eventDeletionRequestRepository
+                        .findByOrganizer_IdOrderByRequestedAtDesc(organizer.getId())) {
+            Event event = request.getEvent();
+            Map<String, Object> item = new HashMap<>();
+            item.put("requestId", "DELETE-" + request.getId());
+            item.put("requestType", "DELETE_EVENT");
+            item.put("eventId", event != null ? event.getId() : null);
+            item.put("eventTitle", request.getEventTitle() != null
+                    ? request.getEventTitle()
+                    : event != null ? event.getTitle() : "Event");
+            item.put("organizerName", request.getOrganizer().getName());
+            item.put("city", request.getEventCity() != null
+                    ? request.getEventCity()
+                    : event != null ? event.getCity() : null);
+            item.put("venue", request.getEventVenue() != null
+                    ? request.getEventVenue()
+                    : event != null ? event.getVenue() : null);
+            item.put("requestedAt", request.getRequestedAt());
+            item.put("reviewedAt", request.getReviewedAt());
+            item.put("adminComment", request.getAdminComment());
+            item.put("status", request.getStatus() == EventDeletionStatus.APPROVED
+                    ? "ACCEPTED" : request.getStatus().name());
+            result.add(item);
+        }
+
+        result.sort((left, right) -> {
+            LocalDateTime leftDate = (LocalDateTime) left.get("requestedAt");
+            LocalDateTime rightDate = (LocalDateTime) right.get("requestedAt");
+            if (leftDate == null && rightDate == null) return 0;
+            if (leftDate == null) return 1;
+            if (rightDate == null) return -1;
+            return rightDate.compareTo(leftDate);
+        });
+        return result;
+    }
+
+    private String mapCreateStatus(EventStatus status) {
+        return switch (status) {
+            case APPROVED -> "ACCEPTED";
+            case CANCELLED -> "CANCELLED";
+            case REJECTED -> "REJECTED";
+            case PENDING -> "PENDING";
+        };
+    }
+
     // Create event
     @PostMapping
     @Transactional
@@ -87,12 +160,7 @@ public class OrganizerEventController {
 
         User organizer = getOrganizer(jwt);
 
-        if (request.getStartingPrice() == null
-                || request.getStartingPrice() < 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Valid starting price is required");
-        }
+        validateEventRequest(request);
 
         Event event = new Event();
         copyEventDetails(request, event);
@@ -130,7 +198,20 @@ public class OrganizerEventController {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Your event not found"));
 
+        if (event.getStatus() == EventStatus.CANCELLED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "A cancelled event cannot be edited");
+        }
+
+        validateEventRequest(request);
         copyEventDetails(request, event);
+
+        // A rejected event can be edited and resubmitted for admin review.
+        if (event.getStatus() == EventStatus.REJECTED) {
+            event.setStatus(EventStatus.PENDING);
+            event.setReviewedAt(null);
+            event.setAdminComment(null);
+        }
 
         return eventRepository.save(event);
     }
@@ -150,11 +231,16 @@ public class OrganizerEventController {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Your event not found"));
 
-        Optional<EventDeletionRequest> existingRequest =
-                eventDeletionRequestRepository.findByEvent_IdAndStatus(
+        if (event.getStatus() == EventStatus.CANCELLED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This event is already cancelled");
+        }
+
+        List<EventDeletionRequest> existingRequests =
+                eventDeletionRequestRepository.findAllByEvent_IdAndStatus(
                         id, EventDeletionStatus.PENDING);
 
-        if (existingRequest.isPresent()) {
+        if (!existingRequests.isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "A deletion request is already pending for this event");
@@ -173,6 +259,19 @@ public class OrganizerEventController {
         deletionRequest.setEventDate(event.getEventDate());
 
         return eventDeletionRequestRepository.save(deletionRequest);
+    }
+
+    private void validateEventRequest(Event request) {
+        if (request.getTitle() == null || request.getTitle().isBlank()
+                || request.getCity() == null || request.getCity().isBlank()
+                || request.getVenue() == null || request.getVenue().isBlank()
+                || request.getEventDate() == null
+                || request.getStartingPrice() == null
+                || request.getStartingPrice() < 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Event title, city, venue, date and a valid price are required");
+        }
     }
 
     // Copy event details

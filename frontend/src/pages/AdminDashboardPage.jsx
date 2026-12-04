@@ -212,7 +212,7 @@ export default function AdminDashboardPage() {
   // Approve Deletion Request
   const handleApproveDeletion = async (request) => {
     const confirmed = window.confirm(
-      `Are you sure you want to permanently delete "${request.eventTitle}"?\n\nThis will also delete its ticket categories.`
+      `Approve the deletion request for "${request.eventTitle}"?\n\nThe event will be marked CANCELLED. Unpaid pending bookings will be cancelled and their seats restored. Event and booking records will be retained.`
     );
 
     if (!confirmed) return;
@@ -233,7 +233,7 @@ export default function AdminDashboardPage() {
       );
 
       setDeletionMessage(
-        `"${request.eventTitle}" deleted successfully.`
+        `Deletion request for "${request.eventTitle}" accepted. The event is now cancelled.`
       );
 
       await loadEvents();
@@ -420,6 +420,14 @@ export default function AdminDashboardPage() {
                     {request.requestId}
                   </p>
 
+                  {request.organizerName && (
+                    <p className="text-slate-300">
+                      <span className="text-slate-400">Organizer:</span>{' '}
+                      {request.organizerName}
+                      {request.organizerEmail ? ` (${request.organizerEmail})` : ''}
+                    </p>
+                  )}
+
                   <p className="text-slate-300">
                     <span className="text-slate-400">Event ID:</span>{' '}
                     {request.eventId ?? 'Not available'}
@@ -546,6 +554,14 @@ export default function AdminDashboardPage() {
                     <span className="text-slate-400">Request ID:</span>{' '}
                     {request.requestId}
                   </p>
+
+                  {request.organizerName && (
+                    <p className="text-slate-300">
+                      <span className="text-slate-400">Organizer:</span>{' '}
+                      {request.organizerName}
+                      {request.organizerEmail ? ` (${request.organizerEmail})` : ''}
+                    </p>
+                  )}
 
                   <p className="text-slate-300">
                     <span className="text-slate-400">Event ID:</span>{' '}

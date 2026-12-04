@@ -19,6 +19,9 @@ const OrganizerDashboardPage = () => {
   const { user } = useAuth();
 
   const [events, setEvents] = useState([]);
+  const [myRequests, setMyRequests] = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [requestsError, setRequestsError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -53,8 +56,22 @@ const OrganizerDashboardPage = () => {
     }
   };
 
+  const loadMyRequests = async () => {
+    try {
+      setRequestsLoading(true);
+      setRequestsError('');
+      const data = await organizerEventService.getMyRequests();
+      setMyRequests(data);
+    } catch (err) {
+      setRequestsError(err.message || 'Request history load nahi ho paayi.');
+    } finally {
+      setRequestsLoading(false);
+    }
+  };
+
   useEffect(() => {
     loadEvents();
+    loadMyRequests();
   }, []);
 
   const handleChange = (e) => {
@@ -193,10 +210,11 @@ const OrganizerDashboardPage = () => {
       setSuccess(
         editingId
           ? 'Event updated successfully!'
-          : 'Event created successfully!'
+          : 'Event submitted successfully! Admin approval is pending.'
       );
 
       await loadEvents();
+      await loadMyRequests();
     } catch (err) {
       setError(err.message || 'Event save nahi ho paaya.');
     } finally {
@@ -219,8 +237,9 @@ const OrganizerDashboardPage = () => {
       await organizerEventService.deleteEvent(event.id);
 
       setSuccess(
-        'Deletion request sent successfully! Your event will remain visible until the admin reviews your request.'
+        'Deletion request sent successfully! You can track its status below.'
       );
+      await loadMyRequests();
     } catch (err) {
       setError(
         err.message || 'Event deletion request nahi bheji ja saki.'
@@ -228,6 +247,13 @@ const OrganizerDashboardPage = () => {
     } finally {
       setDeletingId(null);
     }
+  };
+
+  const requestStatusClass = (status) => {
+    if (status === 'ACCEPTED') return 'bg-green-500/15 text-green-300 border-green-500/30';
+    if (status === 'REJECTED') return 'bg-red-500/15 text-red-300 border-red-500/30';
+    if (status === 'CANCELLED') return 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+    return 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30';
   };
 
   const previewSource = selectedImage
@@ -499,6 +525,62 @@ const OrganizerDashboardPage = () => {
           </div>
         )}
 
+        <section className="mb-10 rounded-2xl border border-white/10 bg-white/5 p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-bold">My Requests</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Track create-event and delete-event decisions from Admin.
+              </p>
+            </div>
+            <button
+              onClick={loadMyRequests}
+              disabled={requestsLoading}
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold hover:bg-indigo-500 disabled:opacity-50"
+            >
+              {requestsLoading ? 'Refreshing...' : 'Refresh Requests'}
+            </button>
+          </div>
+
+          {requestsError && (
+            <p className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+              {requestsError}
+            </p>
+          )}
+
+          {requestsLoading && myRequests.length === 0 ? (
+            <p className="text-slate-400">Loading requests...</p>
+          ) : myRequests.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-white/15 p-6 text-center text-slate-400">
+              Abhi koi event request nahi hai.
+            </p>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {myRequests.map((request) => (
+                <div key={request.requestId} className="rounded-xl border border-white/10 bg-slate-900 p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-purple-300">
+                        {request.requestType === 'CREATE_EVENT' ? 'Create Event Request' : 'Delete Event Request'}
+                      </p>
+                      <h3 className="mt-1 text-lg font-bold">{request.eventTitle || 'Event'}</h3>
+                    </div>
+                    <span className={`rounded-full border px-3 py-1 text-xs font-bold ${requestStatusClass(request.status)}`}>
+                      {request.status}
+                    </span>
+                  </div>
+                  <div className="mt-3 space-y-1 text-sm text-slate-400">
+                    <p>Request ID: {request.requestId}</p>
+                    <p>Submitted: {request.requestedAt ? new Date(request.requestedAt).toLocaleString() : 'Not available'}</p>
+                    {request.reviewedAt && <p>Reviewed: {new Date(request.reviewedAt).toLocaleString()}</p>}
+                    {request.adminComment && <p className="pt-1 text-slate-300">Admin note: {request.adminComment}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <div className="mb-6 flex items-center justify-between">
           <h2 className="text-2xl font-bold">My Events</h2>
           <button
@@ -558,6 +640,9 @@ const OrganizerDashboardPage = () => {
                   <p className="text-xs font-semibold uppercase tracking-wider text-purple-400">
                     {event.category}
                   </p>
+                  <span className={`mt-2 inline-flex rounded-full border px-3 py-1 text-xs font-bold ${requestStatusClass(event.status === 'APPROVED' ? 'ACCEPTED' : event.status || 'PENDING')}`}>
+                    {event.status === 'APPROVED' ? 'ACCEPTED' : event.status || 'PENDING'}
+                  </span>
 
                   <h3 className="mt-2 text-xl font-bold">
                     {event.title}

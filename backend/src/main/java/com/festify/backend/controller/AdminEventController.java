@@ -59,6 +59,8 @@ public class AdminEventController {
         }
 
         event.setStatus(EventStatus.APPROVED);
+        event.setReviewedAt(LocalDateTime.now());
+        event.setAdminComment(null);
 
         return eventRepository.save(event);
     }
@@ -77,6 +79,7 @@ public class AdminEventController {
         }
 
         event.setStatus(EventStatus.REJECTED);
+        event.setReviewedAt(LocalDateTime.now());
 
         return eventRepository.save(event);
     }
@@ -119,6 +122,12 @@ public class AdminEventController {
                         ? request.getEventDate()
                         : event != null ? event.getEventDate() : null
         );
+
+        data.put("organizerName", request.getOrganizer() != null
+                ? request.getOrganizer().getName() : null);
+
+        data.put("organizerEmail", request.getOrganizer() != null
+                ? request.getOrganizer().getEmail() : null);
 
         data.put("reason", request.getReason());
         data.put("requestedAt", request.getRequestedAt());
@@ -171,33 +180,17 @@ public class AdminEventController {
                 .toList();
     }
 
-    // Preserve deletion request history without deleting event references
-    private void preserveDeletionHistory(Event event) {
+    // Store event details on the selected request only
+    private void snapshotDeletionRequest(
+            EventDeletionRequest request, Event event) {
 
-        List<EventDeletionRequest> requests =
-                eventDeletionRequestRepository.findByEvent_Id(event.getId());
-
-        LocalDateTime now = LocalDateTime.now();
-
-        for (EventDeletionRequest deletionRequest : requests) {
-
-            deletionRequest.setEventTitle(event.getTitle());
-            deletionRequest.setEventCity(event.getCity());
-            deletionRequest.setEventVenue(event.getVenue());
-            deletionRequest.setEventDate(event.getEventDate());
-
-            if (deletionRequest.getStatus()
-                    == EventDeletionStatus.PENDING) {
-
-                deletionRequest.setStatus(EventDeletionStatus.APPROVED);
-                deletionRequest.setReviewedAt(now);
-            }
-        }
-
-        eventDeletionRequestRepository.saveAll(requests);
+        request.setEventTitle(event.getTitle());
+        request.setEventCity(event.getCity());
+        request.setEventVenue(event.getVenue());
+        request.setEventDate(event.getEventDate());
     }
 
-    // Approve deletion request by cancelling the event safely
+    // Approve only the selected deletion request
     @PutMapping("/deletion-requests/{requestId}/approve")
     @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -219,25 +212,34 @@ public class AdminEventController {
 
         if (event == null) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Requested event not found");
+                    HttpStatus.NOT_FOUND,
+                    "Requested event not found");
         }
 
-        // Cancel unpaid pending bookings and restore ticket seats.
-        // If any booking is paid or non-pending, the transaction is rejected.
-        bookingService.cancelPendingBookingsForEvent(event.getId());
+        // Cancel bookings and restore seats only if event is not
+        // already cancelled. This prevents duplicate seat restoration.
+        if (event.getStatus() != EventStatus.CANCELLED) {
 
-        // Keep the event and ticket categories in the database.
-        event.setStatus(EventStatus.CANCELLED);
-        eventRepository.save(event);
+            bookingService.cancelPendingBookingsForEvent(event.getId());
 
-        // Preserve all linked deletion requests and their snapshots.
-        preserveDeletionHistory(event);
+            event.setStatus(EventStatus.CANCELLED);
+            event.setReviewedAt(LocalDateTime.now());
+
+            eventRepository.save(event);
+        }
+
+        // Update only this selected deletion request.
+        snapshotDeletionRequest(request, event);
+        request.setStatus(EventDeletionStatus.APPROVED);
+        request.setReviewedAt(LocalDateTime.now());
+
+        eventDeletionRequestRepository.save(request);
     }
 
-    // Reject deletion request
+    // Reject only the selected request
     @PutMapping("/deletion-requests/{requestId}/reject")
     @Transactional
-    public EventDeletionRequest rejectDeletionRequest(
+    public Map<String, Object> rejectDeletionRequest(
             @PathVariable Long requestId) {
 
         EventDeletionRequest request =
@@ -252,14 +254,23 @@ public class AdminEventController {
                     "This deletion request has already been reviewed");
         }
 
+        Event event = request.getEvent();
+
+        if (event != null) {
+            snapshotDeletionRequest(request, event);
+        }
+
         request.setStatus(EventDeletionStatus.REJECTED);
         request.setReviewedAt(LocalDateTime.now());
 
-        return eventDeletionRequestRepository.save(request);
+        EventDeletionRequest saved =
+                eventDeletionRequestRepository.save(request);
+
+        return toDeletionRequestMap(saved);
     }
 
-    // Direct admin deletion now safely cancels the event instead
-    // of permanently deleting records.
+    // Direct admin deletion safely cancels event instead of
+    // permanently deleting event and booking records.
     @DeleteMapping("/{id}")
     @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -269,11 +280,13 @@ public class AdminEventController {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Event not found"));
 
-        bookingService.cancelPendingBookingsForEvent(id);
+        if (event.getStatus() != EventStatus.CANCELLED) {
+            bookingService.cancelPendingBookingsForEvent(id);
 
-        event.setStatus(EventStatus.CANCELLED);
-        eventRepository.save(event);
+            event.setStatus(EventStatus.CANCELLED);
+            event.setReviewedAt(LocalDateTime.now());
 
-        preserveDeletionHistory(event);
+            eventRepository.save(event);
+        }
     }
 }

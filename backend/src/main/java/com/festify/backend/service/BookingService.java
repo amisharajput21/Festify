@@ -207,12 +207,17 @@ public class BookingService {
         // Validate every booking before making any changes.
         for (Booking booking : bookings) {
 
+            // A booking already cancelled by its attendee needs no further action.
+            if ("CANCELLED".equalsIgnoreCase(booking.getStatus())) {
+                continue;
+            }
+
             if (!"PENDING".equalsIgnoreCase(booking.getPaymentStatus())
                     || !"PENDING".equalsIgnoreCase(booking.getStatus())) {
 
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Event has paid or non-pending bookings. Manual review required.");
+                        "Event has paid or non-pending active bookings. Manual review required.");
             }
 
             if (booking.getTicketCategory() == null) {
@@ -224,6 +229,10 @@ public class BookingService {
 
         // Cancel pending bookings and restore ticket availability.
         for (Booking booking : bookings) {
+
+            if ("CANCELLED".equalsIgnoreCase(booking.getStatus())) {
+                continue;
+            }
 
             Long categoryId = booking.getTicketCategory().getId();
 

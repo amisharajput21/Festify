@@ -23,6 +23,14 @@ public class Event {
     private String imageUrl;
     private boolean featured;
 
+    @Column(updatable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    private LocalDateTime reviewedAt;
+
+    @Column(length = 1000)
+    private String adminComment;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private EventStatus status = EventStatus.PENDING;
@@ -113,6 +121,26 @@ public class Event {
 
     public void setFeatured(boolean featured) {
         this.featured = featured;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public LocalDateTime getReviewedAt() {
+        return reviewedAt;
+    }
+
+    public void setReviewedAt(LocalDateTime reviewedAt) {
+        this.reviewedAt = reviewedAt;
+    }
+
+    public String getAdminComment() {
+        return adminComment;
+    }
+
+    public void setAdminComment(String adminComment) {
+        this.adminComment = adminComment;
     }
 
     public EventStatus getStatus() {
