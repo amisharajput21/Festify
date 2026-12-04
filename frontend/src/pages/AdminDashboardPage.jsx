@@ -1,3 +1,4 @@
+
 import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import {
@@ -27,6 +28,13 @@ export default function AdminDashboardPage() {
   const [pendingEventsError, setPendingEventsError] = useState('');
   const [eventReviewMessage, setEventReviewMessage] = useState('');
   const [eventProcessingId, setEventProcessingId] = useState(null);
+
+  // Pending Deletion Requests
+  const [deletionRequests, setDeletionRequests] = useState([]);
+  const [deletionLoading, setDeletionLoading] = useState(true);
+  const [deletionError, setDeletionError] = useState('');
+  const [deletionMessage, setDeletionMessage] = useState('');
+  const [deletionProcessingId, setDeletionProcessingId] = useState(null);
 
   // Load Organizer Applications
   const loadApplications = useCallback(async () => {
@@ -76,12 +84,36 @@ export default function AdminDashboardPage() {
     }
   }, []);
 
+  // Load Pending Deletion Requests
+  const loadDeletionRequests = useCallback(async () => {
+    setDeletionLoading(true);
+    setDeletionError('');
+
+    try {
+      const data =
+        await adminEventService.getPendingDeletionRequests();
+      setDeletionRequests(data);
+    } catch (err) {
+      setDeletionError(
+        err.message || 'Deletion requests load nahi ho paayi.'
+      );
+    } finally {
+      setDeletionLoading(false);
+    }
+  }, []);
+
   // Load all dashboard data
   useEffect(() => {
     loadApplications();
     loadEvents();
     loadPendingEvents();
-  }, [loadApplications, loadEvents, loadPendingEvents]);
+    loadDeletionRequests();
+  }, [
+    loadApplications,
+    loadEvents,
+    loadPendingEvents,
+    loadDeletionRequests
+  ]);
 
   // Review Organizer Application
   const handleReview = async (applicationId, decision) => {
@@ -133,18 +165,16 @@ export default function AdminDashboardPage() {
     try {
       if (decision === 'APPROVED') {
         await adminEventService.approveEvent(eventId);
-        setEventReviewMessage('Event approved! Ab event public ho sakta hai.');
+        setEventReviewMessage('Event approved successfully!');
       } else {
         await adminEventService.rejectEvent(eventId);
         setEventReviewMessage('Event rejected successfully.');
       }
 
-      // Remove reviewed event from pending list
       setPendingEvents((previous) =>
         previous.filter((event) => event.id !== eventId)
       );
 
-      // Refresh events list
       await loadEvents();
     } catch (err) {
       setPendingEventsError(
@@ -152,6 +182,78 @@ export default function AdminDashboardPage() {
       );
     } finally {
       setEventProcessingId(null);
+    }
+  };
+
+  // Approve Deletion Request
+  const handleApproveDeletion = async (request) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to permanently delete "${request.eventTitle}"?\n\nThis will also delete its ticket categories.`
+    );
+
+    if (!confirmed) return;
+
+    setDeletionProcessingId(request.requestId);
+    setDeletionError('');
+    setDeletionMessage('');
+
+    try {
+      await adminEventService.approveDeletionRequest(
+        request.requestId
+      );
+
+      setDeletionRequests((previous) =>
+        previous.filter(
+          (item) => item.requestId !== request.requestId
+        )
+      );
+
+      setDeletionMessage(
+        `"${request.eventTitle}" deleted successfully.`
+      );
+
+      await loadEvents();
+    } catch (err) {
+      setDeletionError(
+        err.message || 'Event deletion approve nahi ho paya.'
+      );
+    } finally {
+      setDeletionProcessingId(null);
+    }
+  };
+
+  // Reject Deletion Request
+  const handleRejectDeletion = async (request) => {
+    const confirmed = window.confirm(
+      `Kya aap "${request.eventTitle}" ki deletion request reject karna chahte hain?`
+    );
+
+    if (!confirmed) return;
+
+    setDeletionProcessingId(request.requestId);
+    setDeletionError('');
+    setDeletionMessage('');
+
+    try {
+      await adminEventService.rejectDeletionRequest(
+        request.requestId
+      );
+
+      setDeletionRequests((previous) =>
+        previous.filter(
+          (item) => item.requestId !== request.requestId
+        )
+      );
+
+      setDeletionMessage(
+        `Deletion request for "${request.eventTitle}" rejected successfully.`
+      );
+    } catch (err) {
+      setDeletionError(
+        err.message || 'Deletion request reject nahi ho payi.'
+      );
+    } finally {
+      setDeletionProcessingId(null);
     }
   };
 
@@ -183,11 +285,14 @@ export default function AdminDashboardPage() {
         </div>
 
         <button
-          onClick={loadApplications}
-          disabled={loading}
+          onClick={() => {
+            loadApplications();
+            loadDeletionRequests();
+          }}
+          disabled={loading || deletionLoading}
           className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-5 py-2 rounded-lg font-semibold"
         >
-          {loading ? 'Loading...' : 'Refresh Applications'}
+          Refresh Dashboard
         </button>
       </div>
 
@@ -215,6 +320,133 @@ export default function AdminDashboardPage() {
           </p>
         </div>
       </div>
+
+      {/* Pending Deletion Requests */}
+      <section className="mt-10">
+        <div className="flex flex-wrap justify-between items-center gap-4 mb-5">
+          <div>
+            <h2 className="text-2xl font-bold">
+              Pending Deletion Requests
+            </h2>
+            <p className="text-slate-400 mt-1">
+              Review event deletion requests submitted by organizers.
+            </p>
+          </div>
+
+          <button
+            onClick={loadDeletionRequests}
+            disabled={deletionLoading}
+            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-5 py-2 rounded-lg font-semibold"
+          >
+            {deletionLoading ? 'Loading...' : 'Refresh Deletion Requests'}
+          </button>
+        </div>
+
+        {deletionMessage && (
+          <div className="bg-green-900/40 border border-green-700 text-green-300 p-4 rounded-lg mb-5">
+            {deletionMessage}
+          </div>
+        )}
+
+        {deletionError && (
+          <div className="bg-red-900/40 border border-red-700 text-red-300 p-4 rounded-lg mb-5">
+            {deletionError}
+          </div>
+        )}
+
+        {deletionLoading ? (
+          <p className="text-slate-400">
+            Deletion requests load ho rahi hain...
+          </p>
+        ) : deletionRequests.length === 0 ? (
+          <div className="bg-slate-900 p-8 rounded-xl text-center">
+            <h3 className="text-xl font-semibold">
+              No Pending Deletion Requests
+            </h3>
+            <p className="text-slate-400 mt-2">
+              Abhi koi deletion request pending nahi hai.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {deletionRequests.map((request) => (
+              <div
+                key={request.requestId}
+                className="bg-slate-900 border border-red-700/40 p-6 rounded-xl"
+              >
+                <div className="flex flex-wrap justify-between gap-3">
+                  <h3 className="text-xl font-semibold">
+                    {request.eventTitle || 'Untitled Event'}
+                  </h3>
+
+                  <span className="bg-yellow-900/40 text-yellow-300 px-3 py-1 rounded-full text-sm h-fit">
+                    PENDING
+                  </span>
+                </div>
+
+                <div className="mt-4 space-y-2 text-sm">
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Request ID:</span>{' '}
+                    {request.requestId}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Event ID:</span>{' '}
+                    {request.eventId}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">City:</span>{' '}
+                    {request.eventCity || 'Not specified'}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Venue:</span>{' '}
+                    {request.eventVenue || 'Not specified'}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Event Date:</span>{' '}
+                    {formatEventDate(request.eventDate)}
+                  </p>
+
+                  <p className="text-slate-300">
+                    <span className="text-slate-400">Requested At:</span>{' '}
+                    {formatEventDate(request.requestedAt)}
+                  </p>
+
+                  {request.reason && (
+                    <p className="text-slate-300">
+                      <span className="text-slate-400">Reason:</span>{' '}
+                      {request.reason}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-3 mt-6">
+                  <button
+                    onClick={() => handleApproveDeletion(request)}
+                    disabled={deletionProcessingId === request.requestId}
+                    className="bg-red-600 hover:bg-red-500 disabled:opacity-50 px-5 py-2 rounded-lg font-semibold"
+                  >
+                    {deletionProcessingId === request.requestId
+                      ? 'Processing...'
+                      : 'Approve Deletion'}
+                  </button>
+
+                  <button
+                    onClick={() => handleRejectDeletion(request)}
+                    disabled={deletionProcessingId === request.requestId}
+                    className="bg-slate-700 hover:bg-slate-600 disabled:opacity-50 px-5 py-2 rounded-lg font-semibold"
+                  >
+                    Reject Request
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Pending Events Approval */}
       <section className="mt-10">

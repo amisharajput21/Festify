@@ -1,5 +1,6 @@
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api/v1';
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || 'http://localhost:8080/api/v1';
 
 // Automatically attach JWT token to authenticated requests.
 const getAuthHeaders = (extraHeaders = {}) => {
@@ -357,6 +358,95 @@ export const adminEventService = {
     }
 
     return data ? formatBackendEvent(data) : null;
+  },
+
+  // Get pending deletion requests
+  async getPendingDeletionRequests() {
+    let response;
+
+    try {
+      response = await fetch(
+        `${API_BASE_URL}/admin/events/deletion-requests/pending`,
+        {
+          headers: getAuthHeaders()
+        }
+      );
+    } catch {
+      throw new Error(
+        'Deletion requests fetch karte waqt backend connection fail hua.'
+      );
+    }
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      throw new Error(
+        data?.message ||
+        `Failed to fetch deletion requests. HTTP ${response.status}`
+      );
+    }
+
+    return Array.isArray(data) ? data : [];
+  },
+
+  // Approve deletion request
+  async approveDeletionRequest(requestId) {
+    let response;
+
+    try {
+      response = await fetch(
+        `${API_BASE_URL}/admin/events/deletion-requests/${requestId}/approve`,
+        {
+          method: 'PUT',
+          headers: getAuthHeaders()
+        }
+      );
+    } catch {
+      throw new Error(
+        'Deletion approve karte waqt backend connection fail hua.'
+      );
+    }
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+
+      throw new Error(
+        data?.message ||
+        `Deletion approval failed. HTTP ${response.status}`
+      );
+    }
+
+    return true;
+  },
+
+  // Reject deletion request
+  async rejectDeletionRequest(requestId) {
+    let response;
+
+    try {
+      response = await fetch(
+        `${API_BASE_URL}/admin/events/deletion-requests/${requestId}/reject`,
+        {
+          method: 'PUT',
+          headers: getAuthHeaders()
+        }
+      );
+    } catch {
+      throw new Error(
+        'Deletion reject karte waqt backend connection fail hua.'
+      );
+    }
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      throw new Error(
+        data?.message ||
+        `Deletion rejection failed. HTTP ${response.status}`
+      );
+    }
+
+    return data;
   }
 };
 
